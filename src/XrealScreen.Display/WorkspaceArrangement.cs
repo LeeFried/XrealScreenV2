@@ -1,4 +1,5 @@
 using XrealScreen.Core.Abstractions;
+using XrealScreen.Core.Workspace;
 
 namespace XrealScreen.Display;
 
@@ -28,9 +29,13 @@ public static class WorkspaceArrangement
     /// Free layout: the names in <paramref name="virtualGdiNames"/> as rows, top row first and left to right.
     /// Wins over <paramref name="gridColumns"/>.
     /// </param>
-    public static DisplayLayout Arrange(IReadOnlyList<DisplayMonitor> monitors, IReadOnlyList<string> virtualGdiNames, string glassesGdiName, int primaryIndex = -1, int gridColumns = 0, IReadOnlyList<IReadOnlyList<string>>? rows = null)
+    /// <param name="side">Above puts the screens on top of the main desk monitor. Without a desk monitor they go beside the glasses.</param>
+    public static DisplayLayout Arrange(IReadOnlyList<DisplayMonitor> monitors, IReadOnlyList<string> virtualGdiNames, string glassesGdiName, int primaryIndex = -1, int gridColumns = 0, IReadOnlyList<IReadOnlyList<string>>? rows = null, DeskSide side = DeskSide.Beside)
     {
-        var layout = rows is { Count: > 0 }
+        ArgumentNullException.ThrowIfNull(monitors);
+        ArgumentNullException.ThrowIfNull(virtualGdiNames);
+        var layout = side == DeskSide.Above ? ArrangeAbove(monitors, rows ?? Rows(virtualGdiNames, gridColumns), glassesGdiName) : null;
+        layout ??= rows is { Count: > 0 }
             ? ArrangeRows(monitors, rows, glassesGdiName)
             : ArrangeKeepingPrimary(monitors, virtualGdiNames, glassesGdiName, gridColumns);
         if (primaryIndex < 0 || primaryIndex >= virtualGdiNames.Count
@@ -176,6 +181,78 @@ public static class WorkspaceArrangement
         return new DisplayLayout(DateTimeOffset.Now, placements);
 
         static int RowWidth(List<DisplayMonitor> row) => row.Sum(m => m.Resolution.Width);
+    }
+
+    private static IReadOnlyList<IReadOnlyList<string>> Rows(IReadOnlyList<string> names, int columns) =>
+        columns > 1 ? [.. names.Chunk(columns)] : [names];
+
+    /// <summary>
+    /// The virtual screens on top of the main desk monitor, which sits centered under the lowest row, and the
+    /// glasses at the right end. Each row rests on what is below it, so all monitors touch as Windows wants.
+    /// Null when there is no desk monitor or no virtual screen.
+    /// </summary>
+    private static DisplayLayout? ArrangeAbove(IReadOnlyList<DisplayMonitor> monitors, IReadOnlyList<IReadOnlyList<string>> rows, string glassesGdiName)
+    {
+        var names = rows.SelectMany(r => r).ToHashSet();
+        var desk = monitors.Where(m => m.GdiDeviceName != glassesGdiName && !names.Contains(m.GdiDeviceName)).ToList();
+        var glasses = monitors.FirstOrDefault(m => m.GdiDeviceName == glassesGdiName);
+        var present = rows
+            .Select(row => row.Select(n => monitors.FirstOrDefault(m => m.GdiDeviceName == n)).OfType<DisplayMonitor>().ToList())
+            .Where(row => row.Count > 0)
+            .ToList();
+        if (desk.Count == 0 || present.Count == 0)
+        {
+            return null;
+        }
+
+        // Glasses that are the primary monitor must stay at (0,0), so the screens go above them too.
+        bool glassesStay = glasses is { IsPrimary: true };
+        var placements = desk.Select(m => Place(m, m.X, m.Y)).ToList();
+        if (glassesStay)
+        {
+            placements.Add(Place(glasses!, glasses!.X, glasses.Y));
+        }
+
+        // The middle screen of the lowest row (or the seam between the two middle ones) goes over the main monitor.
+        var main = desk.FirstOrDefault(m => m.IsPrimary) ?? desk.MaxBy(m => (long)m.Resolution.Width * m.Resolution.Height)!;
+        var lowest = present[^1];
+        int half = lowest.Count / 2;
+        int toMiddle = lowest.Take(half).Sum(m => m.Resolution.Width) + (lowest.Count % 2 == 1 ? lowest[half].Resolution.Width / 2 : 0);
+        int lowestLeft = main.X + main.Resolution.Width / 2 - toMiddle;
+        int center = lowestLeft + Width(lowest) / 2;
+        int Left(List<DisplayMonitor> row) => row == lowest ? lowestLeft : center - Width(row) / 2;
+        int blockRight = present.Max(row => Left(row) + Width(row));
+
+        MonitorPlacement? rightmost = null;
+        for (int r = present.Count - 1; r >= 0; r--)
+        {
+            var row = present[r];
+            int left = Left(row);
+            int right = left + Width(row);
+            bool besideGlasses = !glassesStay && glasses is not null && right == blockRight;
+            int span = besideGlasses && r == present.Count - 1 ? right + glasses!.Resolution.Width : right;
+            int floor = placements.Where(p => p.X < span && p.X + p.Width > left).Min(p => p.Y);
+            int x = left;
+            foreach (var monitor in row)
+            {
+                placements.Add(Place(monitor, x, floor - monitor.Resolution.Height));
+                x += monitor.Resolution.Width;
+            }
+
+            if (right == blockRight)
+            {
+                rightmost ??= placements[^1];
+            }
+        }
+
+        if (!glassesStay && glasses is not null)
+        {
+            placements.Add(Place(glasses, blockRight, rightmost!.Y + rightmost.Height - glasses.Resolution.Height));
+        }
+
+        return new DisplayLayout(DateTimeOffset.Now, placements);
+
+        static int Width(List<DisplayMonitor> row) => row.Sum(m => m.Resolution.Width);
     }
 
     private readonly record struct PlacedRow(DisplayMonitor Monitor, int X, int Y);

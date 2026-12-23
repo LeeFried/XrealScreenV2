@@ -809,6 +809,20 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         return string.Join(' ', new[] { vertical, horizontal }.Where(s => s.Length > 0));
     }
 
+    /// <summary>Index matches <see cref="DeskSide"/>.</summary>
+    public IReadOnlyList<string> DeskSideNames { get; } = ["Right of my monitor", "Above my main monitor, centered"];
+
+    [ObservableProperty]
+    public partial int DeskSideIndex { get; set; }
+
+    partial void OnDeskSideIndexChanged(int value)
+    {
+        if (!_loading)
+        {
+            HasPendingScreenChanges = true;
+        }
+    }
+
     /// <summary>Move app windows from the glasses display onto the workspace when it starts.</summary>
     [ObservableProperty]
     public partial bool MoveWindowsFromGlasses { get; set; } = true;

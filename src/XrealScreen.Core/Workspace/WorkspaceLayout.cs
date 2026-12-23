@@ -9,6 +9,16 @@ public enum LayoutPreset
     Grid,
 }
 
+/// <summary>Where the virtual screens join the Windows desktop, which decides how the mouse reaches them.</summary>
+public enum DeskSide
+{
+    /// <summary>In line with the desk monitors, to their right.</summary>
+    Beside,
+
+    /// <summary>On top of the main monitor, which sits centered below them.</summary>
+    Above,
+}
+
 /// <summary>A virtual screen the user wants in the workspace.</summary>
 public sealed record ScreenSpec(int Id, UltrawideMode Mode, int RefreshHz = 60)
 {

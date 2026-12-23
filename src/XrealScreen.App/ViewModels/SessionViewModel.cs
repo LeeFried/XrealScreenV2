@@ -643,6 +643,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         ScreenCount = (int)Math.Clamp(Math.Round(double.IsNaN(_workspace.ScreenCount) ? 1 : _workspace.ScreenCount), 1, WorkspaceLayout.MaxScreens),
         PrimaryScreen = Math.Clamp(_workspace.PrimaryScreenIndex, 0, WorkspaceLayout.MaxScreens),
         MoveWindowsFromGlasses = _workspace.MoveWindowsFromGlasses,
+        DeskSide = _workspace.DeskSideIndex == 1 ? DeskSide.Above : DeskSide.Beside,
         FreeLayout = _workspace.FreeLayoutOn,
         Screens = _workspace.SavedScreens(),
         Mode = _workspace.UltrawideMode,
@@ -683,6 +684,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         _workspace.WriteLive(_engine.LiveBackdrop!);
         _workspace.MarkScreenSettingsApplied();
         _workspace.PrimaryScreenIndex = Math.Clamp(o.PrimaryScreen, 0, WorkspaceLayout.MaxScreens);
+        _workspace.DeskSideIndex = o.DeskSide == DeskSide.Above ? 1 : 0;
         _workspace.MoveWindowsFromGlasses = o.MoveWindowsFromGlasses;
         _workspace.UltrawideModeIndex = Math.Max(0, UltrawideModes.All.ToList().IndexOf(o.Mode));
         _workspace.DistanceMeters = o.DistanceMeters;

@@ -811,7 +811,7 @@ public sealed class WorkspaceEngine : IAsyncDisposable
 
                 // Rows of device names, as the screens sit in the room.
                 var nameRows = rows?.Select(row => (IReadOnlyList<string>)[.. row.Select(i => virtuals[i].GdiDeviceName).OfType<string>()]).Where(row => row.Count > 0).ToList();
-                topology.ApplyLayout(WorkspaceArrangement.Arrange(topology.GetActiveMonitors(), names, glasses.GdiDeviceName, primaryIndex, columns, nameRows));
+                topology.ApplyLayout(WorkspaceArrangement.Arrange(topology.GetActiveMonitors(), names, glasses.GdiDeviceName, primaryIndex, columns, nameRows, o.DeskSide));
                 if (nameRows is null && columns > 1 && names.Count > columns)
                 {
                     Info($"desktop order: grid, {columns} across");

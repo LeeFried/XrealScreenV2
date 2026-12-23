@@ -265,6 +265,12 @@
                         ItemsSource="{x:Bind Workspace.PrimaryScreenNames, Mode=OneWay}"
                         SelectedIndex="{x:Bind Workspace.PrimaryScreenIndex, Mode=TwoWay}" />
 
+                    <ComboBox
+                        Header="Where the mouse finds the virtual screens (their place in the Windows display settings)"
+                        MinWidth="280"
+                        ItemsSource="{x:Bind Workspace.DeskSideNames}"
+                        SelectedIndex="{x:Bind Workspace.DeskSideIndex, Mode=TwoWay}" />
+
                     <ToggleSwitch
                         Header="Move windows from the glasses display to the workspace when it starts"
                         IsOn="{x:Bind Workspace.MoveWindowsFromGlasses, Mode=TwoWay}" />
