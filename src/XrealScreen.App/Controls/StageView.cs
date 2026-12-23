@@ -196,11 +196,17 @@ public sealed partial class StageView : UserControl
         int id = 1;
         foreach (PixelRect r in _workspace.AnchorRects)
         {
-            var screen = Screen(id++, $"{r.Width} × {r.Height}", r.Width * scale, r.Height * scale);
+            var screen = Screen(id, AnchorSize(id++, r), r.Width * scale, r.Height * scale);
             Canvas.SetLeft(screen, left + r.X * scale);
             Canvas.SetTop(screen, top + r.Y * scale);
             _canvas.Children.Add(screen);
         }
+    }
+
+    private string AnchorSize(int id, PixelRect rect)
+    {
+        var sizes = _workspace!.AnchorResolutions;
+        return id <= sizes.Count ? $"{sizes[id - 1].Width} × {sizes[id - 1].Height}" : $"{rect.Width} × {rect.Height}";
     }
 
     /// <summary>One glowing screen: soft halo, light face, number and resolution; the primary one gets an accent outline.</summary>

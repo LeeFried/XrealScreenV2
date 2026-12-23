@@ -90,6 +90,15 @@ public sealed record WorkspaceOptions
     /// <summary>Electrochromic dimmer: 0 clear, 1 middle, 2 dark. Null leaves the glasses as they are.</summary>
     public int? GlassesDimmer { get; init; }
 
+    /// <summary>App head tracking: every screen has its own place from <see cref="Screens"/> instead of sharing the glasses picture.</summary>
+    public bool FreeLayout { get; init; }
+
+    /// <summary>
+    /// Settings of the single screens, screen 1 first. The resolutions count in every layout, the places only in
+    /// <see cref="FreeLayout"/>. Null, or a missing screen, is automatic.
+    /// </summary>
+    public IReadOnlyList<ScreenSetup>? Screens { get; init; }
+
     public UltrawideMode Mode { get; init; } = UltrawideMode.Off;
 
     public LayoutPreset Preset { get; init; } = LayoutPreset.Arc;

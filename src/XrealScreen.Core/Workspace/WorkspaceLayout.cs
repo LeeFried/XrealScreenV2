@@ -16,7 +16,11 @@ public sealed record ScreenSpec(int Id, UltrawideMode Mode, int RefreshHz = 60)
 }
 
 /// <summary>Where a screen sits in the head-centered world, angles in degrees.</summary>
-public readonly record struct ScreenPlacement(int ScreenId, float YawDegrees, float PitchDegrees, float WidthMeters, float HeightMeters, float DistanceMeters);
+/// <param name="FacesViewer">
+/// False keeps the screen upright on the shared cylinder. True tilts it so a screen above or below eye level
+/// still faces the user, with its middle exactly <paramref name="DistanceMeters"/> away.
+/// </param>
+public readonly record struct ScreenPlacement(int ScreenId, float YawDegrees, float PitchDegrees, float WidthMeters, float HeightMeters, float DistanceMeters, bool FacesViewer = false);
 
 public sealed record WorkspaceSettings
 {
@@ -100,6 +104,7 @@ public static class WorkspaceLayout
     /// Shares the glasses picture across the screens and places each one so, at 100% width and height,
     /// the group fills the glasses field of view. Six screens in a grid stay in front: two rows of three.
     /// An arc stays one row, still inside the picture, instead of wrapping behind the user.
+    /// A resolution chosen in <paramref name="screens"/> gives that screen its own shape inside its share.
     /// </summary>
     public static IReadOnlyList<FittedScreen> FitView(
         Resolution picture,
@@ -112,7 +117,8 @@ public static class WorkspaceLayout
         float distanceMeters,
         UltrawideMode shape = UltrawideMode.Off,
         float horizontalFovDegrees = 45f,
-        float verticalFovDegrees = 29f)
+        float verticalFovDegrees = 29f,
+        IReadOnlyList<ScreenSetup>? screens = null)
     {
         if (picture.Width < 2 || picture.Height < 2)
         {
@@ -129,6 +135,8 @@ public static class WorkspaceLayout
         {
             rects = [.. rects.Select(rect => FitAspect(rect, r))];
         }
+
+        rects = FreeLayout.FitRects(rects, screens);
 
         float radius = MathF.Max(0.5f, distanceMeters);
         float tanH = MathF.Tan(Math.Clamp(horizontalFovDegrees, 1f, 170f) * MathF.PI / 360f);
@@ -169,7 +177,7 @@ public static class WorkspaceLayout
         _ => null,
     };
 
-    private static PixelRect FitAspect(PixelRect cell, double ratio)
+    internal static PixelRect FitAspect(PixelRect cell, double ratio)
     {
         int width = cell.Width;
         int height = EvenSize(cell.Width / ratio);

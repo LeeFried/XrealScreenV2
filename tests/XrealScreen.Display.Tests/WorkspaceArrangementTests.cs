@@ -287,4 +287,63 @@ public class WorkspaceArrangementTests
         var to = new System.Drawing.Rectangle(3840, 0, 1920, 1080);
         Assert.Equal(new System.Drawing.Rectangle(ex, ey, ew, eh), WindowMover.Relocate(new System.Drawing.Rectangle(x, y, w, h), from, to));
     }
+
+    private static DisplayMonitor Sized(string gdi, int width, int height) =>
+        new(gdi, gdi, "X", 1, gdi, new Resolution(width, height), 0, 0, 60, false, "HDMI", 1, 1);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rows_MixedSizes_EveryMonitorTouchesAndNoneOverlap(bool glassesPrimary)
+    {
+        var desk = M("D1", "desk", glassesPrimary ? -1920 : 0, 1920, primary: !glassesPrimary);
+        var glasses = M("G", "glasses", glassesPrimary ? 0 : 1920, 1920, primary: glassesPrimary);
+        DisplayMonitor[] monitors = [desk, glasses, Sized("V1", 1080, 1920), Sized("V2", 3840, 2160), Sized("V3", 1280, 720), Sized("V4", 2560, 1440)];
+
+        // V4 above, then V3 (small), V2, V1 below it.
+        var layout = WorkspaceArrangement.Arrange(monitors, ["V1", "V2", "V3", "V4"], "G", rows: [["V4"], ["V3", "V2", "V1"]]);
+        var all = layout.Monitors;
+        MonitorPlacement P(string path) => all.Single(m => m.DevicePath == path);
+
+        Assert.Equal(6, all.Count);
+        Assert.True(P("V3").X < P("V2").X && P("V2").X < P("V1").X);
+        Assert.Equal(P("V2").Y, P("V4").Y + 1440);
+        Assert.Equal((desk.X, desk.Y), (P("desk").X, P("desk").Y));
+        Assert.Equal(glassesPrimary, P("glasses") is { X: 0, Y: 0 });
+
+        for (int a = 0; a < all.Count; a++)
+        {
+            for (int b = a + 1; b < all.Count; b++)
+            {
+                Assert.False(Overlap(all[a].X, all[a].Width, all[b].X, all[b].Width) > 0 && Overlap(all[a].Y, all[a].Height, all[b].Y, all[b].Height) > 0, "no overlapping monitors");
+            }
+        }
+
+        // Windows needs one connected desktop: walk from the desk over shared edges.
+        var reached = new HashSet<MonitorPlacement> { P("desk") };
+        while (all.FirstOrDefault(m => !reached.Contains(m) && reached.Any(r => Touch(r, m))) is { } next)
+        {
+            reached.Add(next);
+        }
+
+        Assert.Equal(all.Count, reached.Count);
+
+        static int Overlap(int a, int aSize, int b, int bSize) => Math.Min(a + aSize, b + bSize) - Math.Max(a, b);
+
+        static bool Touch(MonitorPlacement a, MonitorPlacement b)
+        {
+            int x = Overlap(a.X, a.Width, b.X, b.Width), y = Overlap(a.Y, a.Height, b.Y, b.Height);
+            return (x == 0 && y > 0) || (y == 0 && x > 0);
+        }
+    }
+
+    [Fact]
+    public void Rows_PrimaryVirtualScreen_MovesToTheOrigin()
+    {
+        DisplayMonitor[] monitors = [M("D1", "desk", 0, 1920, primary: true), M("G", "glasses", 1920, 1920), Sized("V1", 1920, 1080), Sized("V2", 2560, 1440)];
+        var layout = WorkspaceArrangement.Arrange(monitors, ["V1", "V2"], "G", primaryIndex: 1, rows: [["V2"], ["V1"]]);
+
+        var primary = Assert.Single(layout.Monitors, m => m.IsPrimary);
+        Assert.Equal(("V2", 0, 0), (primary.DevicePath, primary.X, primary.Y));
+    }
 }

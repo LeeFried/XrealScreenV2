@@ -81,7 +81,8 @@ public static class ViewMath
         float r = placement.DistanceMeters;
         float halfAngle = placement.WidthMeters / r / 2f;               // arc length → angle
         float centerYaw = placement.YawDegrees * MathF.PI / 180f;
-        float centerZ = MathF.Tan(placement.PitchDegrees * MathF.PI / 180f) * r;
+        float pitch = placement.PitchDegrees * MathF.PI / 180f;
+        float centerZ = placement.FacesViewer ? 0f : MathF.Tan(pitch) * r;
         float halfH = placement.HeightMeters / 2f;
 
         var v = new List<float>(columns * 6 * 5);
@@ -89,8 +90,8 @@ public static class ViewMath
         {
             float u0 = (float)c / columns, u1 = (float)(c + 1) / columns;
             // u = 0 is the screen's left edge = larger yaw (positive yaw is to the left).
-            float a0 = centerYaw + halfAngle - u0 * 2f * halfAngle;
-            float a1 = centerYaw + halfAngle - u1 * 2f * halfAngle;
+            float a0 = halfAngle - u0 * 2f * halfAngle;
+            float a1 = halfAngle - u1 * 2f * halfAngle;
             var p00 = Point(a0, centerZ + halfH); // top-left
             var p10 = Point(a1, centerZ + halfH); // top-right
             var p01 = Point(a0, centerZ - halfH); // bottom-left
@@ -101,7 +102,23 @@ public static class ViewMath
 
         return [.. v];
 
-        Vector3 Point(float yaw, float z) => new(r * MathF.Cos(yaw), r * MathF.Sin(yaw), z);
+        // yaw is measured from the middle of the screen.
+        Vector3 Point(float yaw, float z)
+        {
+            if (!placement.FacesViewer)
+            {
+                return new(r * MathF.Cos(centerYaw + yaw), r * MathF.Sin(centerYaw + yaw), z);
+            }
+
+            // Build it straight ahead, tilt it up around the eyes, then turn it to its yaw.
+            float x = r * MathF.Cos(yaw), y = r * MathF.Sin(yaw);
+            float forward = x * MathF.Cos(pitch) - z * MathF.Sin(pitch);
+            float up = x * MathF.Sin(pitch) + z * MathF.Cos(pitch);
+            return new(
+                forward * MathF.Cos(centerYaw) - y * MathF.Sin(centerYaw),
+                forward * MathF.Sin(centerYaw) + y * MathF.Cos(centerYaw),
+                up);
+        }
 
         void Add(Vector3 p, float u, float t)
         {

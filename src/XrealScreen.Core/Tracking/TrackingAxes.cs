@@ -24,6 +24,17 @@ public enum TrackingAxes
 
 public static class TrackingAxesExtensions
 {
+    /// <summary>
+    /// The same choice with nodding added, for a layout with screens above or below the view: without it the
+    /// screens move along when the user looks up, so those screens never come into view.
+    /// </summary>
+    public static TrackingAxes WithPitch(this TrackingAxes axes) => axes switch
+    {
+        TrackingAxes.YawRoll => TrackingAxes.Full,
+        TrackingAxes.YawOnly => TrackingAxes.YawPitch,
+        _ => axes,
+    };
+
     /// <summary>Removes the rotations the user does not want the screens to follow.</summary>
     public static Quaternion Constrain(this TrackingAxes axes, Quaternion orientation) => axes switch
     {

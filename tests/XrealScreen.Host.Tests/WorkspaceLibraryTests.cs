@@ -1,4 +1,5 @@
 using XrealScreen.Core.Tracking;
+using XrealScreen.Core.Workspace;
 
 namespace XrealScreen.Host.Tests;
 
@@ -43,6 +44,23 @@ public sealed class WorkspaceLibraryTests : IDisposable
 
         lib.Delete("couch");
         Assert.Equal(["Desk"], lib.List());
+    }
+
+    [Fact]
+    public void FreeLayout_RoundTrips_AndMissingValuesStayAutomatic()
+    {
+        var lib = NewLibrary();
+        ScreenSetup[] screens = [new() { RightDegrees = -20.5f, UpDegrees = 5, WidthMeters = 1.2f, DistanceMeters = 2 }, new() { PixelWidth = 2560, PixelHeight = 1440 }];
+        lib.Save("Free", new WorkspaceOptions { FreeLayout = true, Screens = screens });
+        var loaded = lib.Load("Free")!;
+
+        Assert.True(loaded.FreeLayout);
+        Assert.Equal(screens, loaded.Screens!);
+
+        File.WriteAllText(Path.Combine(lib.Directory, "Old.json"), """{ "ScreenCount": 2 }""");
+        var old = lib.Load("Old")!;
+        Assert.False(old.FreeLayout);
+        Assert.Null(old.Screens);
     }
 
     [Fact]

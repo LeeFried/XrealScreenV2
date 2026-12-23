@@ -34,10 +34,13 @@
 - Tests after this merge: 310 passed, 1 skipped. The skipped test needs the hand ONNX models from `tools/Convert-HandModels.ps1` (not in git).
 - **Hands page (2026-11-03, ADR-0016):** app page, tray item, and Ctrl+Alt+J start and stop hand control. The Eye camera socket is open only while it runs. Click mode is pinch, hold still, or either, saved in `app.json`. A saved calibration from `xrs hands targets --calibrate` is used when its error is at most 0.1. Not worn yet. The 40 px target check stays in `xrs`.
 
+- **Per-screen setup (2026-12-23, ADR-0020):** every virtual screen has its own resolution in all layouts, and app head tracking has a free layout with place, width, and distance per screen, moved live. [verified-local] unit tests for the layout, screen meshes, and desktop order. The WinUI page was not built on Windows, and nothing was worn yet.
+
 ## Next steps
-1. Wear-test the live monitor picture (ADR-0019) on the XREAL One: UltraWide Off, Follow, Stabilizer off, then Ctrl+Alt+U. The main monitor should move live in the glasses, the mouse pointer should be in that picture, and the mouse should keep working on that monitor. Images added on the HUD page should sit where they were dragged. A Grok suggestion should appear on it. Then tick the ROADMAP HUD wear-test line.
-2. **XREAL Eye (M9, ADR-0016):** wear-test the Hands page (Ctrl+Alt+J). It needs the Eye, Gesture Control off, and the ONNX models from `tools\Convert-HandModels.ps1`. Calibrate with `xrs hands targets --calibrate` (the page uses that file). 60 fps and the colour camera stay blocked until a legal route is chosen (no blind control-port scans, no SDK code).
-3. MSI install test (admin), then Store identity and the nuget.org push. Steps are unchanged from 2026-10-11 (`installer\Build-Msi.ps1`, `installer\store\README.md`, `tools\Pack-Sdk.ps1`). Website upload runs only when this repo has the FTP secrets in `web/README.md`; without them the workflow skips the upload.
+1. Build on Windows and wear-test the free layout (ADR-0020): Follow, UltraWide Off, Stabilizer off, three screens, then a fourth above. Check that the sliders move the screens, that looking up works, and that the mouse crosses the screens as they sit.
+2. Wear-test the live monitor picture (ADR-0019) on the XREAL One: UltraWide Off, Follow, Stabilizer off, then Ctrl+Alt+U. The main monitor should move live in the glasses, the mouse pointer should be in that picture, and the mouse should keep working on that monitor. Images added on the HUD page should sit where they were dragged. A Grok suggestion should appear on it. Then tick the ROADMAP HUD wear-test line.
+3. **XREAL Eye (M9, ADR-0016):** wear-test the Hands page (Ctrl+Alt+J). It needs the Eye, Gesture Control off, and the ONNX models from `tools\Convert-HandModels.ps1`. Calibrate with `xrs hands targets --calibrate` (the page uses that file). 60 fps and the colour camera stay blocked until a legal route is chosen (no blind control-port scans, no SDK code).
+4. MSI install test (admin), then Store identity and the nuget.org push. Steps are unchanged from 2026-10-11 (`installer\Build-Msi.ps1`, `installer\store\README.md`, `tools\Pack-Sdk.ps1`). Website upload runs only when this repo has the FTP secrets in `web/README.md`; without them the workflow skips the upload.
 
 ## Blockers
 - None.

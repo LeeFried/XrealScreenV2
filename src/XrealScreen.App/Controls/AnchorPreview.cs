@@ -106,9 +106,10 @@ public sealed partial class AnchorPreview : UserControl
             Canvas.SetTop(screen, oy + r.Y * scale);
             _canvas.Children.Add(screen);
 
+            string size = n <= _workspace.AnchorResolutions.Count ? $"{_workspace.AnchorResolutions[n - 1].Width}×{_workspace.AnchorResolutions[n - 1].Height}" : $"{r.Width}×{r.Height}";
             var label = new TextBlock
             {
-                Text = n == _workspace.PrimaryScreenIndex ? $"{n++} · primary\n{r.Width}×{r.Height}" : $"{n++}\n{r.Width}×{r.Height}",
+                Text = n == _workspace.PrimaryScreenIndex ? $"{n++} · primary\n{size}" : $"{n++}\n{size}",
                 Foreground = (Brush)res["TextOnAccentFillColorPrimaryBrush"],
                 FontSize = 12,
                 TextAlignment = TextAlignment.Center,

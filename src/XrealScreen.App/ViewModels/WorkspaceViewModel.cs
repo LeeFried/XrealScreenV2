@@ -22,7 +22,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     public IReadOnlyList<string> KindNames { get; } =
     [
         "Glasses anchor — most stable. Glasses menu: Anchor mode + UltraWide 32:9, 16:18 or 21:9. 1–3 screens, or up to 6 in a grid.",
-        "App head tracking — curved screens, up to 6. Glasses menu: Follow mode, UltraWide 32:9 (3840×1080), Stabilizer off.",
+        "App head tracking — curved screens, up to 6. Glasses menu: Follow mode, UltraWide 32:9 (3840×1080), Stabilizer off. Or place each screen freely around you, with UltraWide Off.",
     ];
 
     [ObservableProperty]
@@ -37,6 +37,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(MaxScreenCount));
         OnPropertyChanged(nameof(ShowAnchorChoices));
         OnPropertyChanged(nameof(ShowScreenStepper));
+        NotifyLayoutKind();
+        NotifySelectedScreen();
         if (ScreenCount > MaxScreenCount)
         {
             ScreenCount = MaxScreenCount; // refreshes the preview too
@@ -318,6 +320,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowScreen4));
         OnPropertyChanged(nameof(ShowScreen5));
         OnPropertyChanged(nameof(ShowScreen6));
+        NotifyScreenRange();
     }
 
     private Color _screen1A = Color.FromArgb(255, 0x1F, 0x0A, 0x6B);
@@ -641,6 +644,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     public IReadOnlyList<XrealScreen.Core.Workspace.PixelRect> AnchorRects { get; private set; } = [];
 
+    /// <summary>Desktop resolution of each glasses-anchor screen, in screen order.</summary>
+    public IReadOnlyList<Resolution> AnchorResolutions { get; private set; } = [];
+
     /// <summary>Raised when the glasses-anchor preview must be redrawn.</summary>
     public event EventHandler? AnchorPreviewChanged;
 
@@ -680,7 +686,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         AnchorCanvasIsExample = current is not { } r || !XrealScreen.Core.Workspace.AnchorSplit.IsUltrawideSignal(r);
         AnchorCanvas = AnchorCanvasIsExample ? new XrealScreen.Core.Workspace.Resolution(3840, 1080) : current!.Value;
         int framePx = FrameStyle == FrameStyle.SeeThrough ? 0 : FrameStyles.FramePixels;
-        AnchorRects = AnchorSplit.Place(AnchorCanvas, count, gap, AnchorAspect, framePx, width, columns, height, margin);
+        AnchorRects = FreeLayout.FitRects(AnchorSplit.Place(AnchorCanvas, count, gap, AnchorAspect, framePx, width, columns, height, margin), _screenSetups);
+        AnchorResolutions = FreeLayout.DesktopSizes(AnchorRects, _screenSetups);
         if (!_loading && !_screenColorsCustom)
         {
             FillDefaultScreenColors();
@@ -906,7 +913,11 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     {
         int count = double.IsNaN(ScreenCount) ? 1 : (int)Math.Clamp(Math.Round(ScreenCount), 1, WorkspaceLayout.MaxScreens);
         var preset = PresetIndex == 1 ? LayoutPreset.Grid : LayoutPreset.Arc;
-        if (!IsGlassesAnchor)
+        if (IsFreeLayout)
+        {
+            RecomputeFreeLayout(count);
+        }
+        else if (!IsGlassesAnchor)
         {
             var fitted = WorkspaceLayout.FitView(
                 HeadPicture,
@@ -917,9 +928,10 @@ public sealed partial class WorkspaceViewModel : ObservableObject
                 (int)Math.Round(AnchorGapPixels),
                 (int)Math.Round(AnchorMarginPixels),
                 (float)Math.Clamp(DistanceMeters, 0.5, 5),
-                UltrawideMode);
+                UltrawideMode,
+                screens: _screenSetups);
             Placements = [.. fitted.Select(s => s.Placement)];
-            HeadResolutions = [.. fitted.Select(s => new Resolution(s.Pixels.Width, s.Pixels.Height))];
+            HeadResolutions = FreeLayout.DesktopSizes([.. fitted.Select(s => s.Pixels)], _screenSetups);
             int rows = preset == LayoutPreset.Grid && count > WorkspaceLayout.GridColumns
                 ? (count + WorkspaceLayout.GridColumns - 1) / WorkspaceLayout.GridColumns
                 : 1;
@@ -931,7 +943,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             Resolution size = HeadResolutions[0];
             int widthPercent = (int)Math.Round(AnchorSplit.NormalizeWidthScale(AnchorWidth) * 100);
             int heightPercent = (int)Math.Round(AnchorSplit.NormalizeHeightScale(AnchorHeight) * 100);
-            Summary = $"{count} × {size.Width}×{size.Height} on {HeadPicture.Width}×{HeadPicture.Height} · {arrangement} · {widthPercent}% of the width, {heightPercent}% of the height";
+            string screens = HeadResolutions.All(r => r == size) ? $"{count} × {size.Width}×{size.Height}" : $"{count} screens";
+            Summary = $"{screens} on {HeadPicture.Width}×{HeadPicture.Height} · {arrangement} · {widthPercent}% of the width, {heightPercent}% of the height";
         }
         else
         {

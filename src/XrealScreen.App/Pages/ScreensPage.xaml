@@ -37,8 +37,19 @@
 
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="16">
+                    <ToggleSwitch
+                        Header="Place each screen freely around you"
+                        IsOn="{x:Bind Workspace.FreeLayoutOn, Mode=TwoWay}"
+                        Visibility="{x:Bind Workspace.IsAppTracking, Mode=OneWay}" />
+                    <TextBlock
+                        Margin="0,-8,0,0"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind Workspace.IsFreeLayout, Mode=OneWay}"
+                        Text="Every screen gets its own place, size and distance, and you turn your head to see them. In the glasses menu choose Follow, UltraWide Off and Stabilizer off. When a screen sits above or below your view, the screens also follow looking up and down." />
+
                     <RadioButtons
-                        Visibility="{x:Bind Workspace.IsAppTracking, Mode=OneWay}"
+                        Visibility="{x:Bind Workspace.ShowTrackingShapes, Mode=OneWay}"
                         Header="Screen shape"
                         ItemsSource="{x:Bind Workspace.UltrawideModeNames}"
                         MaxColumns="4"
@@ -47,7 +58,7 @@
                         Margin="0,-8,0,0"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         TextWrapping="Wrap"
-                        Visibility="{x:Bind Workspace.IsAppTracking, Mode=OneWay}"
+                        Visibility="{x:Bind Workspace.ShowTrackingShapes, Mode=OneWay}"
                         Text="Full picture uses each screen's share of the 3840×1080 glasses image, so 100% width reaches the real left and right edges. The other shapes fit inside that share. Six screens in a grid are two rows of three." />
 
                     <StackPanel Spacing="12" Visibility="{x:Bind Workspace.IsGlassesAnchor, Mode=OneWay}">
@@ -55,7 +66,7 @@
                         <Grid x:Name="AnchorStageHost" Visibility="Collapsed" />
                         <controls:GradientFrameSettings />
                     </StackPanel>
-                    <StackPanel Spacing="12">
+                    <StackPanel Spacing="12" Visibility="{x:Bind Workspace.IsSharedLayout, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <Slider
                                 Header="Space between screens"
@@ -119,7 +130,7 @@
                             Margin="0,-8,0,0"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             TextWrapping="Wrap"
-                            Text="100% width and 100% height fill the glasses picture. Head tracking uses the full 3840×1080 width, shared across the screens, so six of them stay in view and reach the real side edges. Lower the width or the height to leave space. Space around the screens adds a border on every side. Apply to use a new size." />
+                            Text="100% width and 100% height fill the glasses picture. Head tracking uses the full 3840×1080 width, shared across the screens, so six of them stay in view and reach the real side edges. Lower the width or the height to leave space. Space around the screens adds a border on every side. Apply to use a new size. Resolution per screen is under Each screen." />
                     </StackPanel>
                     <RadioButtons
                         Header="Screen shape (screens fill the space and keep this aspect ratio)"
@@ -147,6 +158,93 @@
                         MinWidth="200"
                         Value="{x:Bind Workspace.ScreenCount, Mode=TwoWay}"
                         Visibility="{x:Bind Workspace.ShowScreenStepper, Mode=OneWay}" />
+
+                    <StackPanel Spacing="12">
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Each screen" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <NumberBox
+                                Header="Screen to adjust"
+                                Maximum="{x:Bind Workspace.LastScreenNumber, Mode=OneWay}"
+                                Minimum="1"
+                                MinWidth="160"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{x:Bind Workspace.SelectedScreen, Mode=TwoWay}" />
+                            <ComboBox
+                                Header="Resolution"
+                                MinWidth="240"
+                                ItemsSource="{x:Bind Workspace.ResolutionNames}"
+                                SelectedIndex="{x:Bind Workspace.SelectedResolutionIndex, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel Spacing="12" Visibility="{x:Bind Workspace.IsFreeLayout, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Slider
+                                    Header="Left or right"
+                                    MinWidth="320"
+                                    Maximum="90"
+                                    Minimum="-90"
+                                    StepFrequency="1"
+                                    Value="{x:Bind Workspace.SelectedRight, Mode=TwoWay}" />
+                                <TextBlock
+                                    Margin="0,24,0,0"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="{x:Bind Workspace.SelectedRightText, Mode=OneWay}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Slider
+                                    Header="Up or down"
+                                    MinWidth="320"
+                                    Maximum="50"
+                                    Minimum="-40"
+                                    StepFrequency="1"
+                                    Value="{x:Bind Workspace.SelectedUp, Mode=TwoWay}" />
+                                <TextBlock
+                                    Margin="0,24,0,0"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="{x:Bind Workspace.SelectedUpText, Mode=OneWay}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Slider
+                                    Header="Screen size (width)"
+                                    MinWidth="320"
+                                    Maximum="3"
+                                    Minimum="0.3"
+                                    StepFrequency="0.05"
+                                    Value="{x:Bind Workspace.SelectedWidth, Mode=TwoWay}" />
+                                <TextBlock
+                                    Margin="0,24,0,0"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="{x:Bind Workspace.SelectedWidthText, Mode=OneWay}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Slider
+                                    Header="Distance (also Ctrl+Alt+Plus/Minus for all screens)"
+                                    MinWidth="320"
+                                    Maximum="4"
+                                    Minimum="0.5"
+                                    StepFrequency="0.05"
+                                    Value="{x:Bind Workspace.SelectedDistance, Mode=TwoWay}" />
+                                <TextBlock
+                                    Margin="0,24,0,0"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="{x:Bind Workspace.SelectedDistanceText, Mode=OneWay}" />
+                            </StackPanel>
+                            <Button
+                                Command="{x:Bind Workspace.ResetScreenPlacesCommand}"
+                                Content="Reset all places" />
+                        </StackPanel>
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind Workspace.SelectedScreenHint, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="Places, sizes and distances move a running workspace at once. A new resolution needs Apply screen settings."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <Button
@@ -180,8 +278,10 @@
                         Header="Layout"
                         MinWidth="200"
                         ItemsSource="{x:Bind Workspace.PresetNames}"
-                        SelectedIndex="{x:Bind Workspace.PresetIndex, Mode=TwoWay}" />
+                        SelectedIndex="{x:Bind Workspace.PresetIndex, Mode=TwoWay}"
+                        Visibility="{x:Bind Workspace.IsSharedLayout, Mode=OneWay}" />
                     <TextBlock
+                        Visibility="{x:Bind Workspace.IsSharedLayout, Mode=OneWay}"
                         Margin="0,-8,0,0"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         TextWrapping="Wrap"
@@ -195,7 +295,8 @@
                         Maximum="4"
                         Minimum="0.8"
                         StepFrequency="0.1"
-                        Value="{x:Bind Workspace.DistanceMeters, Mode=TwoWay}" />
+                        Value="{x:Bind Workspace.DistanceMeters, Mode=TwoWay}"
+                        Visibility="{x:Bind Workspace.IsSharedLayout, Mode=OneWay}" />
 
                     <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Workspace.Summary, Mode=OneWay}" TextWrapping="Wrap" />
                 </StackPanel>

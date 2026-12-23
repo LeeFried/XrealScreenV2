@@ -64,6 +64,16 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
             }
         };
 
+        // Free layout: the sliders move the screens live, and the distance hotkeys update the sliders.
+        _workspace.ScreenPlacesChanged += (_, _) =>
+        {
+            if (IsRunning && _workspace.SavedScreens() is { } screens)
+            {
+                _engine.SetScreens(screens);
+            }
+        };
+        _engine.ScreensMoved += (_, screens) => _dispatcher.TryEnqueue(() => _workspace.ApplyMovedScreens(screens));
+
         // Every setting is saved automatically shortly after it changes.
         _autoSaveTimer = dispatcher.CreateTimer();
         _autoSaveTimer.Interval = TimeSpan.FromMilliseconds(500);
@@ -633,6 +643,8 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         ScreenCount = (int)Math.Clamp(Math.Round(double.IsNaN(_workspace.ScreenCount) ? 1 : _workspace.ScreenCount), 1, WorkspaceLayout.MaxScreens),
         PrimaryScreen = Math.Clamp(_workspace.PrimaryScreenIndex, 0, WorkspaceLayout.MaxScreens),
         MoveWindowsFromGlasses = _workspace.MoveWindowsFromGlasses,
+        FreeLayout = _workspace.FreeLayoutOn,
+        Screens = _workspace.SavedScreens(),
         Mode = _workspace.UltrawideMode,
         Preset = _workspace.PresetIndex == 1 ? LayoutPreset.Grid : LayoutPreset.Arc,
         DistanceMeters = (float)_workspace.DistanceMeters,
@@ -665,6 +677,8 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         _workspace.ApplyGlasses(o.GlassesBrightness, o.GlassesDimmer);
         _workspace.ScreenCount = o.ScreenCount;
         _workspace.PresetIndex = o.Preset == LayoutPreset.Grid ? 1 : 0;
+        _workspace.ApplyScreens(o.Screens);
+        _workspace.FreeLayoutOn = o.FreeLayout;
         _workspace.EndSettingsLoad();
         _workspace.WriteLive(_engine.LiveBackdrop!);
         _workspace.MarkScreenSettingsApplied();

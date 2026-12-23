@@ -64,6 +64,14 @@ public sealed class WorkspaceEngine : IAsyncDisposable
     /// <summary>Moves the screens closer/farther while running (0.5–4 m).</summary>
     public void SetDistance(float meters) => _setDistance?.Invoke(meters);
 
+    private Action<IReadOnlyList<ScreenSetup>>? _setScreens;
+
+    /// <summary>Raised when Ctrl+Alt+Plus/Minus moved the screens of a free layout (any thread).</summary>
+    public event EventHandler<IReadOnlyList<ScreenSetup>>? ScreensMoved;
+
+    /// <summary>Moves and resizes the screens of a running free layout. Resolutions change at the next start.</summary>
+    public void SetScreens(IReadOnlyList<ScreenSetup> screens) => _setScreens?.Invoke(screens);
+
     /// <summary>Frame style and colors read every anchor frame. Null uses the options captured at start.</summary>
     public LiveBackdrop? LiveBackdrop { get; set; }
 
@@ -207,7 +215,7 @@ public sealed class WorkspaceEngine : IAsyncDisposable
             var signal = glasses.Resolution;
             int columns = o.Preset == LayoutPreset.Grid ? WorkspaceLayout.GridColumns : 0;
             int count = Math.Clamp(o.ScreenCount, 1, columns > 1 ? AnchorSplit.MaxGridScreens : AnchorSplit.MaxScreens);
-            var rects = AnchorSplit.Place(
+            var rects = FreeLayout.FitRects(AnchorSplit.Place(
                 signal,
                 count,
                 o.AnchorGapPixels,
@@ -216,11 +224,11 @@ public sealed class WorkspaceEngine : IAsyncDisposable
                 AnchorSplit.NormalizeWidthScale(o.AnchorWidth),
                 columns,
                 AnchorSplit.NormalizeHeightScale(o.AnchorHeight),
-                AnchorSplit.NormalizeMarginPixels(o.AnchorMarginPixels));
+                AnchorSplit.NormalizeMarginPixels(o.AnchorMarginPixels)), o.Screens);
             var virtuals = new List<VirtualDisplay>();
-            foreach (var rect in rects)
+            foreach (var size in FreeLayout.DesktopSizes(rects, o.Screens))
             {
-                var vd = await provider.AddAsync(new Resolution(rect.Width, rect.Height), 60, stop).ConfigureAwait(false);
+                var vd = await provider.AddAsync(size, 60, stop).ConfigureAwait(false);
                 virtuals.Add(vd);
                 Info($"virtual screen {virtuals.Count}: {vd.Resolution} → {vd.GdiDeviceName ?? "(not attached)"}");
             }
@@ -376,7 +384,7 @@ public sealed class WorkspaceEngine : IAsyncDisposable
             {
                 var atRate = modes.FirstOrDefault(m => m.Resolution == picture.Resolution && m.RefreshHz == o.GlassesRefreshHz);
                 wanted = atRate != default ? atRate : picture;
-                if (wanted.Resolution is not { Width: 3840, Height: 1080 })
+                if (!o.FreeLayout && wanted.Resolution is not { Width: 3840, Height: 1080 })
                 {
                     Info($"head tracking picture {wanted}. The full width is 3840×1080, which needs UltraWide 32:9 in the glasses menu.");
                 }
@@ -405,18 +413,25 @@ public sealed class WorkspaceEngine : IAsyncDisposable
             double heightScale = AnchorSplit.NormalizeHeightScale(o.AnchorHeight);
             int gap = Math.Max(0, o.AnchorGapPixels);
             int margin = AnchorSplit.NormalizeMarginPixels(o.AnchorMarginPixels);
-            List<WorkspaceLayout.FittedScreen> Layout(float distance) =>
-                [.. WorkspaceLayout.FitView(wanted.Resolution, count, o.Preset, widthScale, heightScale, gap, margin, distance, o.Mode)];
-            var fitted = Layout(o.DistanceMeters);
+            List<WorkspaceLayout.FittedScreen> Fit(float distance) =>
+                [.. WorkspaceLayout.FitView(wanted.Resolution, count, o.Preset, widthScale, heightScale, gap, margin, distance, o.Mode, screens: o.Screens)];
+            var sizes = o.FreeLayout
+                ? FreeLayout.Sizes(o.Screens, count)
+                : FreeLayout.DesktopSizes([.. Fit(o.DistanceMeters).Select(s => s.Pixels)], o.Screens);
+            // A free layout keeps a distance per screen, so the shared distance does not move it.
+            IReadOnlyList<ScreenPlacement> Layout(float distance) => o.FreeLayout
+                ? FreeLayout.Place(o.Screens, sizes)
+                : [.. Fit(distance).Select(s => s.Placement)];
+            var placements = Layout(o.DistanceMeters);
             var virtuals = new List<VirtualDisplay>();
-            foreach (var screen in fitted)
+            foreach (var size in sizes)
             {
-                var vd = await provider.AddAsync(new Resolution(screen.Pixels.Width, screen.Pixels.Height), 60, stop).ConfigureAwait(false);
+                var vd = await provider.AddAsync(size, 60, stop).ConfigureAwait(false);
                 virtuals.Add(vd);
-                Info($"virtual screen {screen.Placement.ScreenId}: {vd.Resolution} → {vd.GdiDeviceName ?? "(not attached)"}");
+                Info($"virtual screen {virtuals.Count}: {vd.Resolution} → {vd.GdiDeviceName ?? "(not attached)"}");
             }
 
-            await PrepareDesktopAsync(o, topology, virtuals, glasses, stop).ConfigureAwait(false);
+            await PrepareDesktopAsync(o, topology, virtuals, glasses, stop, o.FreeLayout ? FreeLayout.DesktopRows(placements) : null).ConfigureAwait(false);
 
             // Other monitors to the glasses refresh (DWM clock, ADR-0009).
             if (o.SyncDesktopRefresh)
@@ -470,7 +485,7 @@ public sealed class WorkspaceEngine : IAsyncDisposable
                 }
 
                 shown.Add(i);
-                var surface = scene.AddScreen(fitted[i].Placement, m.Resolution.Width, m.Resolution.Height);
+                var surface = scene.AddScreen(placements[i], m.Resolution.Width, m.Resolution.Height);
                 var capture = new MonitorCapture(gd.Device, MonitorCapture.MonitorAt(m.X, m.Y));
                 capture.FrameArrived += f =>
                 {
@@ -513,6 +528,18 @@ public sealed class WorkspaceEngine : IAsyncDisposable
             var stabilizer = _stabilizer;
             bool fixedPose = o.Source == TrackingSource.Fixed;
             long lastLatch = 0;
+            // Read by the render thread; looking up and down is added once a free layout needs it.
+            int axes = (int)o.Axes;
+            void FollowNodsFor(IReadOnlyList<ScreenPlacement> layout)
+            {
+                var needed = o.FreeLayout && FreeLayout.NeedsLookingUpOrDown(layout) ? o.Axes.WithPitch() : o.Axes;
+                if (Interlocked.Exchange(ref axes, (int)needed) != (int)needed)
+                {
+                    Info($"tracking axes: {needed}");
+                }
+            }
+
+            FollowNodsFor(placements);
             var neckToEye = o.NeckModel ? ViewMath.DefaultNeckToEye : Vector3.Zero;
             HeadView Latch()
             {
@@ -535,7 +562,7 @@ public sealed class WorkspaceEngine : IAsyncDisposable
                 var full = stabilizer.Filter(predicted, dt, speed);
                 // Eye position from the full head rotation (lean-in still brings screens closer),
                 // view orientation limited to the axes the user wants the screens to follow.
-                return new HeadView(o.Axes.Constrain(full), ViewMath.EyeOffset(full, neckToEye));
+                return new HeadView(((TrackingAxes)Volatile.Read(ref axes)).Constrain(full), ViewMath.EyeOffset(full, neckToEye));
             }
 
             // Present until stopped.
@@ -546,18 +573,40 @@ public sealed class WorkspaceEngine : IAsyncDisposable
             {
                 DistanceMeters = Math.Clamp(meters, 0.5f, 4f);
                 var next = Layout(DistanceMeters);
-                scene.SetPlacements([.. shown.Select(index => next[index].Placement)]);
+                scene.SetPlacements([.. shown.Select(index => next[index])]);
                 Info($"distance {DistanceMeters:F2} m");
                 DistanceChanged?.Invoke(this, DistanceMeters);
             };
-            presenter.DistanceStepRequested += step => _setDistance?.Invoke(DistanceMeters + step * 0.1f);
+            if (o.FreeLayout)
+            {
+                IReadOnlyList<ScreenSetup> current = FreeLayout.Complete(o.Screens, count);
+                _setDistance = null;
+                _setScreens = screens =>
+                {
+                    Volatile.Write(ref current, FreeLayout.Complete(screens, count));
+                    var next = FreeLayout.Place(screens, sizes);
+                    FollowNodsFor(next);
+                    scene.SetPlacements([.. shown.Select(index => next[index])]);
+                };
+                presenter.DistanceStepRequested += step =>
+                {
+                    var moved = FreeLayout.MoveCloserOrFarther(Volatile.Read(ref current), count, step * 0.1f);
+                    _setScreens?.Invoke(moved);
+                    ScreensMoved?.Invoke(this, moved);
+                };
+            }
+            else
+            {
+                presenter.DistanceStepRequested += step => _setDistance?.Invoke(DistanceMeters + step * 0.1f);
+            }
+
             presenter.Start();
             if (presenter.UnavailableHotkeys.Count > 0)
             {
                 Info($"hotkeys taken by another program: {string.Join(", ", presenter.UnavailableHotkeys)}");
             }
 
-            Info($"running: {captures.Count} screen(s), stabilizer {o.Stabilizer}, axes {o.Axes}, neck model {(o.NeckModel ? "on" : "off")} — Ctrl+Alt+R recenter, Ctrl+Alt+Plus/Minus closer/farther, Ctrl+Alt+Q stop");
+            Info($"running: {captures.Count} screen(s), stabilizer {o.Stabilizer}, axes {(TrackingAxes)axes}, neck model {(o.NeckModel ? "on" : "off")} — Ctrl+Alt+R recenter, Ctrl+Alt+Plus/Minus closer/farther, Ctrl+Alt+Q stop");
             SetState(WorkspaceState.Running);
             _running?.TrySetResult();
 
@@ -617,6 +666,7 @@ public sealed class WorkspaceEngine : IAsyncDisposable
             _tracker = null;
             _stabilizer = null;
             _setDistance = null;
+            _setScreens = null;
             Volatile.Write(ref _virtualBounds, []);
             SetState(LastError is null ? WorkspaceState.Stopped : WorkspaceState.Faulted);
             _running?.TrySetResult(); // unblock StartAsync if we failed before running
@@ -684,9 +734,9 @@ public sealed class WorkspaceEngine : IAsyncDisposable
         Volatile.Write(ref _virtualBounds, bounds.ToArray());
     }
 
-    private async Task PrepareDesktopAsync(WorkspaceOptions o, CcdDisplayTopology topology, List<VirtualDisplay> virtuals, DisplayMonitor glasses, CancellationToken stop)
+    private async Task PrepareDesktopAsync(WorkspaceOptions o, CcdDisplayTopology topology, List<VirtualDisplay> virtuals, DisplayMonitor glasses, CancellationToken stop, IReadOnlyList<IReadOnlyList<int>>? rows = null)
     {
-        await ArrangeDesktopAsync(o, topology, virtuals, glasses, stop).ConfigureAwait(false);
+        await ArrangeDesktopAsync(o, topology, virtuals, glasses, rows, stop).ConfigureAwait(false);
         if (o.MoveWindowsFromGlasses)
         {
             MoveWindowsFromGlasses(o, topology, virtuals);
@@ -725,7 +775,7 @@ public sealed class WorkspaceEngine : IAsyncDisposable
         }
     }
 
-    private async Task ArrangeDesktopAsync(WorkspaceOptions o, CcdDisplayTopology topology, List<VirtualDisplay> virtuals, DisplayMonitor glasses, CancellationToken stop)
+    private async Task ArrangeDesktopAsync(WorkspaceOptions o, CcdDisplayTopology topology, List<VirtualDisplay> virtuals, DisplayMonitor glasses, IReadOnlyList<IReadOnlyList<int>>? rows, CancellationToken stop)
     {
         await Task.Delay(1000, stop).ConfigureAwait(false);
         foreach (var vd in virtuals.Where(v => v.GdiDeviceName is not null))
@@ -753,8 +803,16 @@ public sealed class WorkspaceEngine : IAsyncDisposable
             try
             {
                 int columns = o.Preset == LayoutPreset.Grid ? WorkspaceLayout.GridColumns : 0;
-                topology.ApplyLayout(WorkspaceArrangement.Arrange(topology.GetActiveMonitors(), names, glasses.GdiDeviceName, primaryIndex, columns));
-                if (columns > 1 && names.Count > columns)
+                // Chosen resolutions can make a lower grid row the wider one, which needs the row placement too.
+                if (rows is null && columns > 1 && virtuals.Count > columns && Enumerable.Range(0, virtuals.Count).Any(i => FreeLayout.ChosenResolution(o.Screens, i) is not null))
+                {
+                    rows = [.. Enumerable.Range(0, virtuals.Count).Chunk(columns)];
+                }
+
+                // Rows of device names, as the screens sit in the room.
+                var nameRows = rows?.Select(row => (IReadOnlyList<string>)[.. row.Select(i => virtuals[i].GdiDeviceName).OfType<string>()]).Where(row => row.Count > 0).ToList();
+                topology.ApplyLayout(WorkspaceArrangement.Arrange(topology.GetActiveMonitors(), names, glasses.GdiDeviceName, primaryIndex, columns, nameRows));
+                if (nameRows is null && columns > 1 && names.Count > columns)
                 {
                     Info($"desktop order: grid, {columns} across");
                 }
