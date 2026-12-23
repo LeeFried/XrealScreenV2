@@ -375,6 +375,46 @@ public class WorkspaceArrangementTests
         Assert.Equal(WorkspaceArrangement.Arrange(monitors, ["V1"], "G").Monitors, above.Monitors);
     }
 
+    [Theory]
+    [InlineData(1080, 0, 1080, 0)] // three equal monitors in a row
+    [InlineData(1440, -360, 1440, -360)] // taller side monitors, bottoms aligned
+    [InlineData(1920, -500, 1080, 200)] // portrait-height left, lower right
+    public void Above_ThreeDeskMonitors_EachHasAScreenOnTop(int leftHeight, int leftTop, int rightHeight, int rightTop)
+    {
+        DisplayMonitor[] monitors =
+        [
+            M("D2", "left", -1920, 1920) with { Y = leftTop, Resolution = new Resolution(1920, leftHeight) },
+            M("D1", "main", 0, 1920, primary: true),
+            M("D3", "right", 1920, 1920) with { Y = rightTop, Resolution = new Resolution(1920, rightHeight) },
+            M("G", "glasses", 3840, 3840),
+            Sized("V1", 1900, 1060), Sized("V2", 1900, 1060), Sized("V3", 1900, 1060),
+        ];
+        var all = WorkspaceArrangement.Arrange(monitors, ["V1", "V2", "V3"], "G", side: DeskSide.Above).Monitors;
+        MonitorPlacement P(string path) => all.Single(m => m.DevicePath == path);
+
+        AssertOneDesktop(all);
+        Assert.Equal(P("main").Y, P("V2").Y + 1060);
+        Assert.Equal(leftTop, P("V1").Y + 1060);
+        Assert.True(P("glasses").X >= P("V3").X + 1900);
+        Assert.Equal((-1920, leftTop), (P("left").X, P("left").Y));
+        Assert.Equal((0, 0), (P("main").X, P("main").Y));
+        Assert.Equal((1920, rightTop), (P("right").X, P("right").Y));
+    }
+
+    [Fact]
+    public void Above_DeskMonitorOverTheMainOne_ScreensGoOnTopOfIt()
+    {
+        DisplayMonitor[] monitors =
+        [
+            M("D1", "main", 0, 1920, primary: true), M("D2", "upper", 0, 1920) with { Y = -1080 }, M("D3", "right", 1920, 1920),
+            M("G", "glasses", 3840, 3840), Sized("V1", 1900, 1060), Sized("V2", 1900, 1060), Sized("V3", 1900, 1060),
+        ];
+        var all = WorkspaceArrangement.Arrange(monitors, ["V1", "V2", "V3"], "G", side: DeskSide.Above).Monitors;
+
+        AssertOneDesktop(all);
+        Assert.Equal(-1080, all.Where(m => m.DevicePath == "V2").Select(m => m.Y + m.Height).Single());
+    }
+
     /// <summary>Windows needs one connected desktop without overlaps.</summary>
     private static void AssertOneDesktop(IReadOnlyList<MonitorPlacement> all)
     {

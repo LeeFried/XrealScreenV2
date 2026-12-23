@@ -226,20 +226,25 @@ public static class WorkspaceArrangement
         MonitorPlacement? rightmost = null;
         for (int r = present.Count - 1; r >= 0; r--)
         {
+            // Every screen comes down to what is below it, so the mouse also crosses from desk monitors whose tops differ.
             var row = present[r];
-            int left = Left(row);
-            int right = left + Width(row);
-            bool besideGlasses = !glassesStay && glasses is not null && right == blockRight;
-            int span = besideGlasses && r == present.Count - 1 ? right + glasses!.Resolution.Width : right;
-            int floor = placements.Where(p => p.X < span && p.X + p.Width > left).Min(p => p.Y);
-            int x = left;
+            var spots = new List<(DisplayMonitor Monitor, int X, int? Bottom)>(row.Count);
+            int x = Left(row);
             foreach (var monitor in row)
             {
-                placements.Add(Place(monitor, x, floor - monitor.Resolution.Height));
+                spots.Add((monitor, x, Floor(x, monitor.Resolution.Width)));
                 x += monitor.Resolution.Width;
             }
 
-            if (right == blockRight)
+            // With nothing below, a screen lines up with the nearest one that rests on something.
+            for (int i = 0; i < spots.Count; i++)
+            {
+                int bottom = spots[i].Bottom
+                    ?? spots.Select((s, n) => (s.Bottom, Away: Math.Abs(n - i))).Where(s => s.Bottom is not null).MinBy(s => s.Away).Bottom!.Value;
+                placements.Add(Place(spots[i].Monitor, spots[i].X, bottom - spots[i].Monitor.Resolution.Height));
+            }
+
+            if (x == blockRight)
             {
                 rightmost ??= placements[^1];
             }
@@ -247,12 +252,17 @@ public static class WorkspaceArrangement
 
         if (!glassesStay && glasses is not null)
         {
-            placements.Add(Place(glasses, blockRight, rightmost!.Y + rightmost.Height - glasses.Resolution.Height));
+            int beside = rightmost!.Y + rightmost.Height;
+            int bottom = Math.Min(beside, Floor(blockRight, glasses.Resolution.Width) ?? beside);
+            placements.Add(Place(glasses, blockRight, bottom - glasses.Resolution.Height));
         }
 
         return new DisplayLayout(DateTimeOffset.Now, placements);
 
         static int Width(List<DisplayMonitor> row) => row.Sum(m => m.Resolution.Width);
+
+        // Highest top edge below this span; the lowest row always has the main monitor below one of its screens.
+        int? Floor(int left, int width) => placements.Where(p => p.X < left + width && p.X + p.Width > left).Min(p => (int?)p.Y);
     }
 
     private readonly record struct PlacedRow(DisplayMonitor Monitor, int X, int Y);
