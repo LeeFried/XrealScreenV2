@@ -9,6 +9,7 @@
         <Border Style="{StaticResource CardStyle}">
             <StackPanel Spacing="8">
                 <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="XrealScreen" />
+                <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind VersionText}" />
                 <TextBlock TextWrapping="Wrap" Text="Virtual multi-monitor workspace for XREAL glasses on Windows. Not affiliated with or endorsed by XREAL." />
                 <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="MIT License. Third-party components and protocol sources are listed in THIRD-PARTY-NOTICES.md." />
             </StackPanel>

@@ -16,6 +16,20 @@
                     SelectedIndex="{x:Bind Workspace.KindIndex, Mode=TwoWay}" />
             </Border>
 
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="12">
+                    <ComboBox
+                        Header="Where the mouse finds the virtual screens (their place in the Windows display settings)"
+                        MinWidth="280"
+                        ItemsSource="{x:Bind Workspace.DeskSideNames}"
+                        SelectedIndex="{x:Bind Workspace.DeskSideIndex, Mode=TwoWay}" />
+                    <Button
+                        AutomationProperties.Name="Apply the place of the virtual screens"
+                        Command="{x:Bind Session.ApplyScreenSettingsCommand}"
+                        Content="Apply screen settings" />
+                </StackPanel>
+            </Border>
+
             <InfoBar
                 IsClosable="False"
                 IsOpen="{x:Bind Workspace.IsGlassesAnchor, Mode=OneWay}"
@@ -264,12 +278,6 @@
                         MinWidth="280"
                         ItemsSource="{x:Bind Workspace.PrimaryScreenNames, Mode=OneWay}"
                         SelectedIndex="{x:Bind Workspace.PrimaryScreenIndex, Mode=TwoWay}" />
-
-                    <ComboBox
-                        Header="Where the mouse finds the virtual screens (their place in the Windows display settings)"
-                        MinWidth="280"
-                        ItemsSource="{x:Bind Workspace.DeskSideNames}"
-                        SelectedIndex="{x:Bind Workspace.DeskSideIndex, Mode=TwoWay}" />
 
                     <ToggleSwitch
                         Header="Move windows from the glasses display to the workspace when it starts"
