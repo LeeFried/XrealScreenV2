@@ -14,7 +14,7 @@ All screens shared one size, one distance, and one arrangement, and head trackin
 - Place, width, and distance change a running workspace. A resolution needs a new virtual monitor, so it waits for Apply.
 - When a screen reaches outside the vertical view, nodding is added to the chosen tracking axes. Without it the screens follow the head up and that screen never comes into view.
 - The desktop order follows the places: rows by height, left to right, all monitors touching.
-- `WorkspaceOptions.DeskSide` puts the virtual screens to the right of the desk monitors (default) or above the main one, in every layout. Above, the main monitor is centered under the lowest row and the glasses stay at the right end.
+- `WorkspaceOptions.DeskSide` puts the virtual screens to the right of the desk monitors (default), above the main one, or above all of them, in every layout. Above, the main monitor or the whole desk is centered under the lowest row, and the glasses go past the right end of everything.
 
 ## Consequences
 - The free layout expects Follow, UltraWide Off, and Stabilizer off. Glasses anchor cannot have it, because the glasses hold one flat picture.

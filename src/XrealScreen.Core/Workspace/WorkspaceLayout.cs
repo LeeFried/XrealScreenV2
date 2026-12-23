@@ -17,6 +17,9 @@ public enum DeskSide
 
     /// <summary>On top of the main monitor, which sits centered below them.</summary>
     Above,
+
+    /// <summary>On top of the desk monitors, centered over all of them together.</summary>
+    AboveAll,
 }
 
 /// <summary>A virtual screen the user wants in the workspace.</summary>

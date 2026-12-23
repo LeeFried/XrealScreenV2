@@ -367,6 +367,23 @@ public class WorkspaceArrangementTests
         Assert.All(all.Where(m => m.DevicePath.StartsWith('V')), v => Assert.True(v.Y + v.Height <= 0));
     }
 
+    [Theory]
+    [InlineData(DeskSide.Above, 10)] // middle screen over the main monitor, one to its left
+    [InlineData(DeskSide.AboveAll, 1930)] // one screen over each monitor
+    public void MainMonitorLeftmost_GlassesNeverSitAboveADeskMonitor(DeskSide side, int middleX)
+    {
+        DisplayMonitor[] monitors =
+        [
+            M("D1", "main", 0, 1920, primary: true), M("D2", "middle", 1920, 1920), M("D3", "right", 3840, 1920),
+            M("G", "glasses", 5760, 3840), Sized("V1", 1900, 1060), Sized("V2", 1900, 1060), Sized("V3", 1900, 1060),
+        ];
+        var all = WorkspaceArrangement.Arrange(monitors, ["V1", "V2", "V3"], "G", side: side).Monitors;
+
+        AssertOneDesktop(all);
+        Assert.Equal((middleX, -1060), all.Where(m => m.DevicePath == "V2").Select(m => (m.X, m.Y)).Single());
+        Assert.Equal((5760, 0), all.Where(m => m.DevicePath == "glasses").Select(m => (m.X, m.Y)).Single());
+    }
+
     [Fact]
     public void Above_WithoutADeskMonitor_StaysBesideTheGlasses()
     {

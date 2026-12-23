@@ -810,7 +810,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     /// <summary>Index matches <see cref="DeskSide"/>.</summary>
-    public IReadOnlyList<string> DeskSideNames { get; } = ["Right of my monitor", "Above my main monitor, centered"];
+    public IReadOnlyList<string> DeskSideNames { get; } = ["Right of my monitor", "Above my main monitor, centered", "Above all my monitors, centered"];
 
     [ObservableProperty]
     public partial int DeskSideIndex { get; set; }

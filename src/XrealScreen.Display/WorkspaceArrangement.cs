@@ -29,12 +29,12 @@ public static class WorkspaceArrangement
     /// Free layout: the names in <paramref name="virtualGdiNames"/> as rows, top row first and left to right.
     /// Wins over <paramref name="gridColumns"/>.
     /// </param>
-    /// <param name="side">Above puts the screens on top of the main desk monitor. Without a desk monitor they go beside the glasses.</param>
+    /// <param name="side">Above puts the screens on top of the main desk monitor, AboveAll over the middle of all desk monitors. Without a desk monitor they go beside the glasses.</param>
     public static DisplayLayout Arrange(IReadOnlyList<DisplayMonitor> monitors, IReadOnlyList<string> virtualGdiNames, string glassesGdiName, int primaryIndex = -1, int gridColumns = 0, IReadOnlyList<IReadOnlyList<string>>? rows = null, DeskSide side = DeskSide.Beside)
     {
         ArgumentNullException.ThrowIfNull(monitors);
         ArgumentNullException.ThrowIfNull(virtualGdiNames);
-        var layout = side == DeskSide.Above ? ArrangeAbove(monitors, rows ?? Rows(virtualGdiNames, gridColumns), glassesGdiName) : null;
+        var layout = side == DeskSide.Beside ? null : ArrangeAbove(monitors, rows ?? Rows(virtualGdiNames, gridColumns), glassesGdiName, side == DeskSide.AboveAll);
         layout ??= rows is { Count: > 0 }
             ? ArrangeRows(monitors, rows, glassesGdiName)
             : ArrangeKeepingPrimary(monitors, virtualGdiNames, glassesGdiName, gridColumns);
@@ -188,10 +188,10 @@ public static class WorkspaceArrangement
 
     /// <summary>
     /// The virtual screens on top of the main desk monitor, which sits centered under the lowest row, and the
-    /// glasses at the right end. Each row rests on what is below it, so all monitors touch as Windows wants.
+    /// glasses past the right end of everything. Each row rests on what is below it, so all monitors touch as Windows wants.
     /// Null when there is no desk monitor or no virtual screen.
     /// </summary>
-    private static DisplayLayout? ArrangeAbove(IReadOnlyList<DisplayMonitor> monitors, IReadOnlyList<IReadOnlyList<string>> rows, string glassesGdiName)
+    private static DisplayLayout? ArrangeAbove(IReadOnlyList<DisplayMonitor> monitors, IReadOnlyList<IReadOnlyList<string>> rows, string glassesGdiName, bool overAll)
     {
         var names = rows.SelectMany(r => r).ToHashSet();
         var desk = monitors.Where(m => m.GdiDeviceName != glassesGdiName && !names.Contains(m.GdiDeviceName)).ToList();
@@ -213,12 +213,15 @@ public static class WorkspaceArrangement
             placements.Add(Place(glasses!, glasses!.X, glasses.Y));
         }
 
-        // The middle screen of the lowest row (or the seam between the two middle ones) goes over the main monitor.
+        // The middle screen of the lowest row (or the seam between the two middle ones) goes over the main monitor,
+        // or over the middle of the whole desk.
         var main = desk.FirstOrDefault(m => m.IsPrimary) ?? desk.MaxBy(m => (long)m.Resolution.Width * m.Resolution.Height)!;
         var lowest = present[^1];
         int half = lowest.Count / 2;
         int toMiddle = lowest.Take(half).Sum(m => m.Resolution.Width) + (lowest.Count % 2 == 1 ? lowest[half].Resolution.Width / 2 : 0);
-        int lowestLeft = main.X + main.Resolution.Width / 2 - toMiddle;
+        int deskRight = desk.Max(m => m.X + m.Resolution.Width);
+        int target = overAll ? (desk.Min(m => m.X) + deskRight) / 2 : main.X + main.Resolution.Width / 2;
+        int lowestLeft = target - toMiddle;
         int center = lowestLeft + Width(lowest) / 2;
         int Left(List<DisplayMonitor> row) => row == lowest ? lowestLeft : center - Width(row) / 2;
         int blockRight = present.Max(row => Left(row) + Width(row));
@@ -250,7 +253,13 @@ public static class WorkspaceArrangement
             }
         }
 
-        if (!glassesStay && glasses is not null)
+        if (!glassesStay && glasses is not null && deskRight > blockRight)
+        {
+            // The desk reaches farther right than the screens. Above it, the glasses would catch the mouse on its way up.
+            var last = desk.MaxBy(m => m.X + m.Resolution.Width)!;
+            placements.Add(Place(glasses, deskRight, last.Y));
+        }
+        else if (!glassesStay && glasses is not null)
         {
             int beside = rightmost!.Y + rightmost.Height;
             int bottom = Math.Min(beside, Floor(blockRight, glasses.Resolution.Width) ?? beside);
